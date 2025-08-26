@@ -442,7 +442,7 @@ func executePoRWorkflowTest(t *testing.T, testEnv *TestEnvironment, priceProvide
 
 func executeVaultTest(t *testing.T, testEnv *TestEnvironment) {
 	// Skip till we figure out and fix the issues with environment startup on this test
-	t.Skip()
+	// t.Skip()
 	/*
 		BUILD ENVIRONMENT FROM SAVED STATE
 	*/
