@@ -29,6 +29,7 @@ func TestStaging_CCIP_Load(t *testing.T) {
 
 	evmSourceKey := simChainTestKey
 	solSourceKey := solTestKey
+	aptosSourceKey := aptosTestKey
 
 	// get user defined configurations
 	config, err := tc.GetConfig([]string{"Load"}, tc.CCIP)
@@ -37,7 +38,7 @@ func TestStaging_CCIP_Load(t *testing.T) {
 
 	// generate environment from crib-produced files
 	cribEnv := crib.NewDevspaceEnvFromStateDir(lggr, *userOverrides.CribEnvDirectory)
-	cribDeployOutput, err := cribEnv.GetConfig(evmSourceKey, solSourceKey)
+	cribDeployOutput, err := cribEnv.GetConfig(evmSourceKey, solSourceKey, aptosSourceKey)
 	require.NoError(t, err)
 	env, err := crib.NewDeployEnvironmentFromCribOutput(lggr, cribDeployOutput)
 	require.NoError(t, err)
@@ -47,7 +48,7 @@ func TestStaging_CCIP_Load(t *testing.T) {
 	require.NoError(t, err)
 
 	// initialize additional accounts on other chains
-	transmitKeys, err := fundAdditionalKeys(lggr, *env, env.BlockChains.ListChainSelectors(cldf_chain.WithFamily(chain_selectors.FamilyEVM))[:*userOverrides.NumDestinationChains])
+	transmitKeys, err := fundAdditionalKeys(lggr, *env, env.BlockChains.ListChainSelectors(cldf_chain.WithFamily(chain_selectors.FamilyEVM))[:*userOverrides.NumDestinationChains], ethFundingAmount)
 	require.NoError(t, err)
 
 	// Discover lanes from deployed state
@@ -80,6 +81,7 @@ func TestStaging_CCIP_Load(t *testing.T) {
 		wg2.Wait()
 		srcChains := laneConfig.GetSourceChainsForDestination(cs)
 		gunMap[cs], err = NewDestinationGun(
+			t,
 			env.Logger,
 			cs,
 			*env,
@@ -87,6 +89,7 @@ func TestStaging_CCIP_Load(t *testing.T) {
 			state.MustGetEVMChainState(cs).Receiver.Address().Bytes(),
 			userOverrides,
 			messageKeys,
+			nil,
 			nil,
 			nil,
 			srcChains,
