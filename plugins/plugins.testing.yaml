@@ -12,6 +12,6 @@ plugins:
   mock:
     - enabled: true
       moduleURI: "github.com/smartcontractkit/capabilities/mock"
-      gitRef: "02cb745cabad2979034e6f96ebb47c9322df24ba"
+      gitRef: "337d9a73985b87ea246d1bec1bdde8c0b3f543e5"
       installPath: "github.com/smartcontractkit/capabilities/mock"
 
