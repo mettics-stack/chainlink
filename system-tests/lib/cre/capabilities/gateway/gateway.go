@@ -135,7 +135,7 @@ func jobSpec(extraAllowedPorts []int, extraAllowedIPs, extraAllowedIPsCIDR []str
 
 func generateConfig(input cre.GenerateConfigsInput, configOverrides cre.NodeIndexToConfigOverride) (cre.NodeIndexToConfigOverride, error) {
 	if input.GatewayConnectorOutput == nil || len(input.GatewayConnectorOutput.Configurations) == 0 {
-		return configOverrides, errors.New("gateway connector output or configurations are empty")
+		return configOverrides, nil
 	}
 
 	// find worker nodes
