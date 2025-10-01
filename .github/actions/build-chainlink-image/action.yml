@@ -7,7 +7,7 @@ inputs:
     default: ""
   dockerfile:
     description: The path to the Dockerfile to use (usually core/chainlink.Dockerfile or plugins/chainlink.Dockerfile)
-    default: core/chainlink.Dockerfile
+    default: plugins/chainlink.Dockerfile
   git_commit_sha:
     description: The git commit sha to use for the image tag
     default: ${{ github.sha }}
@@ -47,6 +47,7 @@ runs:
         QA_AWS_ROLE_TO_ASSUME: ${{ inputs.AWS_ROLE_TO_ASSUME }}
         GO_COVER_FLAG: true
         dep_evm_sha: ${{ inputs.dep_evm_sha }}
+        docker-additional-build-args: CL_EVM_CMD=chainlink-evm
     - name: Print Chainlink Image Built
       shell: sh
       run: |
