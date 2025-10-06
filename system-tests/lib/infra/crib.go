@@ -9,15 +9,17 @@ type Type = string
 type CribProvider = string
 
 const (
-	CRIB   Type         = "crib"
-	Docker Type         = "docker"
-	AWS    CribProvider = "aws"
-	Kind   CribProvider = "kind"
+	CRIB          Type         = "crib"
+	Docker        Type         = "docker"
+	AWS           CribProvider = "aws"
+	Kind          CribProvider = "kind"
+	GriddleDevenv Type         = "griddle-devenv"
 )
 
 type Provider struct {
-	Type string     `toml:"type" validate:"oneof=crib docker"`
-	CRIB *CRIBInput `toml:"crib"`
+	Type               string              `toml:"type" validate:"oneof=crib docker griddle-devenv"`
+	CRIB               *CRIBInput          `toml:"crib"`
+	GriddleDevenvInput *GriddleDevenvInput `toml:"devenv"`
 }
 
 func (i *Provider) IsCRIB() bool {
@@ -78,6 +80,20 @@ type CRIBInput struct {
 	Provider       string `toml:"provider" validate:"oneof=aws kind"`
 	// required for cost attribution in AWS
 	TeamInput *Team `toml:"team_input" validate:"required_if=Provider aws"`
+}
+
+type GriddleDevenvInput struct {
+	Namespace string `toml:"namespace" validate:"required"`
+	// AWS account for deployment
+	GriddleMetadata *GriddleMetadata `toml:"metadata" validate:"required"`
+}
+
+type GriddleMetadata struct {
+	Account string `toml:"account" validate:"required"`
+	Project string `toml:"project" validate:"required"`
+	Service string `toml:"service" validate:"required"`
+	Owner   string `toml:"owner" validate:"required"`
+	Contact string `toml:"contact" validate:"required"`
 }
 
 // k8s cost attribution
