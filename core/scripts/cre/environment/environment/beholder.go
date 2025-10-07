@@ -251,20 +251,25 @@ func parseConfigsAndRegisterProtos(ctx context.Context, protoConfigsFlag []strin
 		return nil
 	}
 
+	return registerProtos(ctx, protoSchemaSets, schemaRegistryExternalURL)
+}
+
+func registerProtos(ctx context.Context, protoSchemaSets []chipingressset.ProtoSchemaSet, schemaRegistryExternalURL string) error {
 	for _, protoSchemaSet := range protoSchemaSets {
 		framework.L.Info().Msgf("Registering and fetching proto from %s", protoSchemaSet.URI)
 		framework.L.Info().Msgf("Proto schema set config: %+v", protoSchemaSet)
 	}
 
-	reposErr := chipingressset.DefaultRegisterAndFetchProtos(
+	err := chipingressset.DefaultRegisterAndFetchProtos(
 		ctx,
 		nil, // GH client will be created dynamically, if needed
 		protoSchemaSets,
 		schemaRegistryExternalURL,
 	)
-	if reposErr != nil {
-		return errors.Wrap(reposErr, protoRegistrationErrMsg+"failed to fetch and register protos")
+	if err != nil {
+		return errors.Wrap(err, protoRegistrationErrMsg+" failed to fetch and register protos")
 	}
+
 	return nil
 }
 
