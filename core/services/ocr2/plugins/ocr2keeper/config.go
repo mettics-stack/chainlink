@@ -6,6 +6,8 @@ import (
 	"time"
 )
 
+// Dummy comment to trigger CI 2
+
 type Duration time.Duration
 
 func (d *Duration) UnmarshalJSON(b []byte) error {
