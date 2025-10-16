@@ -37,13 +37,15 @@ type UpdateDONInput struct {
 	// DonName to update, this is required
 	DonName string
 
+	NewDonName string
+
 	// F is the fault tolerance level
 	// if omitted, the existing value fetched from the registry is used
 	F uint8
 
-	// IsPrivate indicates whether the DON is public or private
+	// IsPublic indicates whether the DON is public or private
 	// If omitted, the existing value fetched from the registry is used
-	IsPrivate bool
+	IsPublic bool
 
 	// Force indicates whether to force the update even if we cannot validate that all forwarder contracts are ready to accept the new configure version.
 	// This is very dangerous, and could break the whole platform if the forwarders are not ready. Be very careful with this option.
@@ -112,7 +114,7 @@ var UpdateDON = operations.NewOperation[UpdateDONInput, UpdateDONOutput, UpdateD
 			return UpdateDONOutput{}, fmt.Errorf("refusing to update workflow don %d at config version %d because we cannot validate that all forwarder contracts are ready to accept the new configure version", don.Id, don.ConfigCount)
 		}
 
-		cfgs, err := computeConfigs(input.CapabilityConfigs, don.CapabilityConfigurations)
+		cfgs, err := computeConfigs(input.CapabilityConfigs)
 		if err != nil {
 			return UpdateDONOutput{}, fmt.Errorf("failed to compute configs: %w", err)
 		}
@@ -121,12 +123,10 @@ var UpdateDON = operations.NewOperation[UpdateDONInput, UpdateDONOutput, UpdateD
 		if f == 0 {
 			f = don.F
 		}
-		// this is implement as such to maintain backwards compatibility; the default (omitted) value of a bool is false
-		var isPublic bool
-		if input.IsPrivate {
-			isPublic = false
-		} else {
-			isPublic = don.IsPublic
+
+		donName := input.NewDonName
+		if donName == "" {
+			donName = input.DonName
 		}
 
 		strategy, err := strategies.CreateStrategy(
@@ -141,15 +141,28 @@ var UpdateDON = operations.NewOperation[UpdateDONInput, UpdateDONOutput, UpdateD
 			return UpdateDONOutput{}, fmt.Errorf("failed to create strategy: %w", err)
 		}
 
+		p2pIDs := pkg.PeerIDsToBytes(input.P2PIDs)
+		// DON composition is not changing, use existing P2P IDs
+		if len(p2pIDs) == 0 {
+			p2pIDs = don.NodeP2PIds
+		}
+
+		b.Logger.Debugf("don name: %s, total p2pIDs: %d, isPublic: %t, F: %d", input.DonName, len(p2pIDs), input.IsPublic, f)
+
+		b.Logger.Debugf(
+			"ON CHAIN: ID: %d, don name: %s, total p2pIDs: %d, isPublic: %t, F: %d, cap configs: %d, config count: %d, acceptsWorkflows: %t",
+			don.Id, don.Name, len(don.NodeP2PIds), don.IsPublic, don.F, len(don.CapabilityConfigurations), don.ConfigCount, don.AcceptsWorkflows,
+		)
+
 		var resultDon capabilities_registry_v2.CapabilitiesRegistryDONInfo
 
 		// Execute the transaction using the strategy
 		proposals, err := strategy.Apply(func(opts *bind.TransactOpts) (*types.Transaction, error) {
 			tx, err := registry.UpdateDONByName(opts, input.DonName, capabilities_registry_v2.CapabilitiesRegistryUpdateDONParams{
-				Name:                     input.DonName,
-				Nodes:                    pkg.PeerIDsToBytes(input.P2PIDs),
+				Name:                     donName,
+				Nodes:                    p2pIDs,
 				CapabilityConfigurations: cfgs,
-				IsPublic:                 isPublic,
+				IsPublic:                 input.IsPublic,
 				F:                        f,
 				Config:                   don.Config,
 			})
@@ -201,7 +214,7 @@ var UpdateDON = operations.NewOperation[UpdateDONInput, UpdateDONOutput, UpdateD
 	},
 )
 
-func computeConfigs(capCfgs []CapabilityConfig, existingCapConfigs []capabilities_registry_v2.CapabilitiesRegistryCapabilityConfiguration) ([]capabilities_registry_v2.CapabilitiesRegistryCapabilityConfiguration, error) {
+func computeConfigs(capCfgs []CapabilityConfig) ([]capabilities_registry_v2.CapabilitiesRegistryCapabilityConfiguration, error) {
 	var out []capabilities_registry_v2.CapabilitiesRegistryCapabilityConfiguration
 	for _, capCfg := range capCfgs {
 		cfg := capabilities_registry_v2.CapabilitiesRegistryCapabilityConfiguration{}
