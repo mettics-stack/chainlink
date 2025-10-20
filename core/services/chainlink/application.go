@@ -698,6 +698,7 @@ func NewApplication(ctx context.Context, opts ApplicationOpts) (Application, err
 				Relayers:                       relayChainInterops,
 				MailMon:                        mailMon,
 				CapabilitiesRegistry:           opts.CapabilitiesRegistry,
+				RegistrySyncer:                 creServices.capabilityRegistrySyncer,
 				DonTimeStore:                   opts.DonTimeStore,
 				RetirementReportCache:          opts.RetirementReportCache,
 				GatewayConnectorServiceWrapper: creServices.gatewayConnectorWrapper,
@@ -889,8 +890,8 @@ type CREServices struct {
 	// srvs are all the services that are created, including those that are explicitly exposed
 	srvs []services.ServiceCtx
 
-	workflowRegistrySyncer syncerV2.WorkflowRegistrySyncer
-
+	workflowRegistrySyncer   syncerV2.WorkflowRegistrySyncer
+	capabilityRegistrySyncer registrysyncerV2.RegistrySyncer
 	// orgResolver provides realtime workflow owner --> orgID resolution
 	orgResolver orgresolver.OrgResolver
 }
@@ -956,6 +957,7 @@ func newCREServices(
 		srvcs = append(srvcs, gatewayConnectorWrapper)
 	}
 
+	var capRegSyncer registrysyncerV2.RegistrySyncer
 	var orgResolver orgresolver.OrgResolver
 	if cfg.CRE().Linking().URL() != "" {
 		var wrChainDetails chainselectors.ChainDetails
@@ -1097,6 +1099,7 @@ func newCREServices(
 
 				registrySyncer.AddListener(wfLauncher)
 				srvcs = append(srvcs, wfLauncher, registrySyncer)
+				capRegSyncer = registrySyncer
 			case 2:
 				registrySyncer, err := registrysyncerV2.New(
 					globalLogger,
@@ -1111,6 +1114,7 @@ func newCREServices(
 
 				registrySyncer.AddListener(wfLauncher)
 				srvcs = append(srvcs, wfLauncher, registrySyncer)
+				capRegSyncer = registrySyncer
 			default:
 				return nil, fmt.Errorf("could not configure capability registry syncer with version: %d", externalRegistryVersion.Major())
 			}
@@ -1300,13 +1304,14 @@ func newCREServices(
 		opts.CapabilitiesRegistry.SetLocalRegistry(&capabilities.TestMetadataRegistry{})
 	}
 	return &CREServices{
-		workflowRateLimiter:     workflowRateLimiter,
-		workflowLimits:          workflowLimits,
-		gatewayConnectorWrapper: gatewayConnectorWrapper,
-		getPeerID:               getPeerID,
-		srvs:                    srvcs,
-		workflowRegistrySyncer:  workflowRegistrySyncerV2,
-		orgResolver:             orgResolver,
+		workflowRateLimiter:      workflowRateLimiter,
+		workflowLimits:           workflowLimits,
+		gatewayConnectorWrapper:  gatewayConnectorWrapper,
+		getPeerID:                getPeerID,
+		srvs:                     srvcs,
+		workflowRegistrySyncer:   workflowRegistrySyncerV2,
+		capabilityRegistrySyncer: capRegSyncer,
+		orgResolver:              orgResolver,
 	}, nil
 }
 

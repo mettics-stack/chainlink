@@ -4,9 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-
 	"github.com/ethereum/go-ethereum/common"
-
 	"github.com/smartcontractkit/libocr/offchainreporting2plus/chains/evmutil"
 	ocrtypes "github.com/smartcontractkit/libocr/offchainreporting2plus/types"
 
@@ -15,7 +13,7 @@ import (
 	"github.com/smartcontractkit/chainlink-evm/pkg/config"
 )
 
-func newStandardConfigProvider(ctx context.Context, lggr logger.Logger, chain legacyevm.Chain, opts *config.RelayOpts) (*configWatcher, error) {
+func newStandardConfigProvider(ctx context.Context, lggr logger.Logger, chain legacyevm.Chain, opts *config.RelayOpts, capRegConfigTracker ocrtypes.ContractConfigTracker) (*configWatcher, error) {
 	if !common.IsHexAddress(opts.ContractID) {
 		return nil, errors.New("invalid contractID, expected hex address")
 	}
@@ -25,6 +23,12 @@ func newStandardConfigProvider(ctx context.Context, lggr logger.Logger, chain le
 		ChainID:         chain.Config().EVM().ChainID().Uint64(),
 		ContractAddress: aggregatorAddress,
 	}
+
+	if capRegConfigTracker != nil {
+		cp := NewCapRegConfigPoller(capRegConfigTracker)
+		return newConfigWatcher(lggr, aggregatorAddress, offchainConfigDigester, cp, chain, 0, false), nil
+	}
+
 	return newContractConfigProvider(ctx, lggr, chain, opts, aggregatorAddress, OCR2AggregatorLogDecoder, offchainConfigDigester)
 }
 

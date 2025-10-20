@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	stderrors "errors"
 	"fmt"
+	"github.com/smartcontractkit/chainlink/v2/core/services/registrysyncer"
 	"log"
 	"os"
 	"path/filepath"
@@ -143,6 +144,7 @@ type Delegate struct {
 
 	legacyChains                   legacyevm.LegacyChainContainer // legacy: use relayers instead
 	capabilitiesRegistry           core.CapabilitiesRegistry
+	registrySyncer                 registrysyncer.RegistrySyncer
 	dontimeStore                   *dontime.Store
 	gatewayConnectorServiceWrapper *gatewayconnector.ServiceWrapper
 	WorkflowRegistrySyncer         syncerV2.WorkflowRegistrySyncer
@@ -253,6 +255,7 @@ type DelegateOpts struct {
 	Relayers                       RelayGetter
 	MailMon                        *mailbox.Monitor
 	CapabilitiesRegistry           core.CapabilitiesRegistry
+	RegistrySyncer                 registrysyncer.RegistrySyncer
 	DonTimeStore                   *dontime.Store
 	RetirementReportCache          retirement.RetirementReportCache
 	GatewayConnectorServiceWrapper *gatewayconnector.ServiceWrapper
@@ -861,6 +864,23 @@ func (d *Delegate) newDonTimePlugin(
 		return nil, ErrRelayNotEnabled{Err: err, Relay: spec.Relay, PluginName: "dontime"}
 	}
 
+	var capRegConfigTracker *relay.CapRegConfigProvider
+	if true { // TODO: Check if {job spec?} specifies that config is stored in Cap Reg
+		// TODO: Will this work to get the DonID for tracking config in Cap Reg?
+		localNode, err := d.capabilitiesRegistry.LocalNode(ctx)
+		if err != nil {
+			return nil, errors.New("Failed to get local node from cap reg")
+		}
+		donID := localNode.WorkflowDON.ID
+
+		capName := string(jb.OCR2OracleSpec.PluginType) // TODO: Can we get Cap Name from spec?
+		capRegConfigTracker, err := relay.NewCapRegConfigProvider(ctx, lggr, donID, capName)
+		if err != nil {
+			return nil, err
+		}
+		d.registrySyncer.AddListener(capRegConfigTracker) // Subscribe to Cap Reg changes
+	}
+
 	provider, err := relayer.NewPluginProvider(ctx, types.RelayArgs{
 		ExternalJobID: jb.ExternalJobID,
 		JobID:         jb.ID,
@@ -870,8 +890,9 @@ func (d *Delegate) newDonTimePlugin(
 		RelayConfig:   spec.RelayConfig.Bytes(),
 		ProviderType:  string(types.DonTimePlugin),
 	}, types.PluginArgs{
-		TransmitterID: spec.TransmitterID.String,
-		PluginConfig:  spec.PluginConfig.Bytes(),
+		TransmitterID:       spec.TransmitterID.String,
+		PluginConfig:        spec.PluginConfig.Bytes(),
+		CapRegConfigTracker: capRegConfigTracker,
 	})
 	if err != nil {
 		return nil, err
