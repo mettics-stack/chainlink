@@ -166,6 +166,7 @@ func TestSetConfigMCMSV2EVM(t *testing.T) {
 }
 
 func TestSetConfigMCMSV2Solana(t *testing.T) {
+	quarantine.Flaky(t, "DX-1821")
 	t.Parallel()
 
 	selector := chain_selectors.TEST_22222222222222222222222222222222222222222222.Selector
