@@ -23,6 +23,7 @@ type DeployerKeys struct {
 	EVMKey   string
 	SolKey   string
 	AptosKey string
+	SuiKey   string
 }
 
 func NewDevspaceEnvFromStateDir(lggr logger.Logger, envStateDir string) CRIBEnv {
@@ -61,6 +62,13 @@ func (c CRIBEnv) GetConfig(deployerKeys DeployerKeys) (DeployOutput, error) {
 
 		if strings.EqualFold(chain.ChainType, string(chaintype.Aptos)) {
 			err := chain.SetAptosDeployerKey(&deployerKeys.AptosKey)
+			if err != nil {
+				return DeployOutput{}, err
+			}
+			chainConfigs[i] = chain
+		}
+		if strings.EqualFold(chain.ChainType, string(chaintype.Sui)) {
+			err := chain.SetSuiDeployerKey(&deployerKeys.SuiKey)
 			if err != nil {
 				return DeployOutput{}, err
 			}

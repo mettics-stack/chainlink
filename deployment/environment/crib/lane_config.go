@@ -23,6 +23,9 @@ import (
 	cldf_chain "github.com/smartcontractkit/chainlink-deployments-framework/chain"
 	cldf_solana "github.com/smartcontractkit/chainlink-deployments-framework/chain/solana"
 	cldf "github.com/smartcontractkit/chainlink-deployments-framework/deployment"
+	suiBind "github.com/smartcontractkit/chainlink-sui/bindings/bind"
+	sui_onramp "github.com/smartcontractkit/chainlink-sui/bindings/generated/ccip/ccip_onramp/onramp"
+	sui_deployment "github.com/smartcontractkit/chainlink-sui/deployment"
 	"github.com/smartcontractkit/chainlink/deployment/ccip/shared/stateview"
 	aptosState "github.com/smartcontractkit/chainlink/deployment/ccip/shared/stateview/aptos"
 	"github.com/smartcontractkit/chainlink/deployment/ccip/shared/stateview/evm"
@@ -327,9 +330,11 @@ func (lc *LaneConfiguration) DiscoverLanesFromDeployedState(env cldf.Environment
 
 	evmChains := env.BlockChains.ListChainSelectors(cldf_chain.WithFamily(selectors.FamilyEVM))
 	solChains := env.BlockChains.ListChainSelectors(cldf_chain.WithFamily(selectors.FamilySolana))
+	suiChains := env.BlockChains.ListChainSelectors(cldf_chain.WithFamily(selectors.FamilySui))
 	aptosChains := env.BlockChains.ListChainSelectors(cldf_chain.WithFamily(selectors.FamilyAptos))
 	//nolint: gocritic // append is fine here
 	allChains := append(evmChains, solChains...)
+	allChains = append(allChains, suiChains...)
 	allChains = append(allChains, aptosChains...)
 
 	// Discover EVM to EVM lanes
@@ -385,6 +390,27 @@ func (lc *LaneConfiguration) DiscoverLanesFromDeployedState(env cldf.Environment
 		destinations, err := lc.getEnabledDestinationsFromAptosRouter(env, srcChain, srcChainState, allChains)
 		if err != nil {
 			return fmt.Errorf("failed to get enabled EVM destinations for Aptos chain %d: %w", srcChain, err)
+		}
+
+		for _, dstChain := range destinations {
+			discoveredLanes = append(discoveredLanes, LaneConfig{
+				SourceChain:      srcChain,
+				DestinationChain: dstChain,
+			})
+		}
+	}
+
+	// Discover Sui source lanes
+	for _, srcChain := range suiChains {
+		srcChainState, err := sui_deployment.LoadOnchainStatesui(env)
+		if err != nil {
+			return fmt.Errorf("failed to load Sui chain state: %w", err)
+		}
+
+		// Check which destination chains are configured on the Sui Router
+		destinations, err := lc.getEnabledDestinationsFromSuiRouter(env, srcChain, srcChainState[srcChain], allChains)
+		if err != nil {
+			return fmt.Errorf("failed to get enabled destinations for Sui chain %d: %w", srcChain, err)
 		}
 
 		for _, dstChain := range destinations {
@@ -471,6 +497,25 @@ func (lc *LaneConfiguration) getEnabledDestinationsFromAptosRouter(env cldf.Envi
 	return enabledDestinations, nil
 }
 
+// getEnabledDestinationsFromSuiRouter checks which destinations are enabled on the SUI Router
+func (lc *LaneConfiguration) getEnabledDestinationsFromSuiRouter(env cldf.Environment, selector uint64, chainState sui_deployment.CCIPChainState, candidateDestinations []uint64) ([]uint64, error) {
+	var enabledDestinations []uint64
+
+	// For each candidate destination, check if it's enabled on the SUI Router
+	for _, dstChain := range candidateDestinations {
+		if dstChain == selector {
+			continue
+		}
+		// we don't verify against error because if the destination is not configured, it will return an error
+		isEnabled, _ := lc.isDestinationEnabledOnSuiRouter(env, selector, chainState, dstChain)
+		if isEnabled {
+			enabledDestinations = append(enabledDestinations, dstChain)
+		}
+	}
+
+	return enabledDestinations, nil
+}
+
 // isDestinationEnabledOnOnRamp checks if a destination is enabled on the EVM OnRamp
 func (lc *LaneConfiguration) isDestinationEnabledOnOnRamp(chainState evm.CCIPChainState, destinationChain uint64) (bool, error) {
 	destConfig, err := chainState.OnRamp.GetDestChainConfig(&bind.CallOpts{}, destinationChain)
@@ -511,6 +556,44 @@ func (lc *LaneConfiguration) isDestinationEnabledOnAptosRouter(env cldf.Environm
 	}
 
 	return isSupported, nil
+}
+
+// isDestinationEnabledOnSuiRouter checks if a destination is enabled on the SUI Router
+func (lc *LaneConfiguration) isDestinationEnabledOnSuiRouter(env cldf.Environment, suiChainSelector uint64, chainState sui_deployment.CCIPChainState, destinationChain uint64) (bool, error) {
+
+	suiChain := env.BlockChains.SuiChains()[suiChainSelector]
+
+	onrampContract, err := sui_onramp.NewOnramp(chainState.OnRampAddress, suiChain.Client)
+	if err != nil {
+		return false, fmt.Errorf("failed to create SUI onramp contract binding: %w", err)
+	}
+
+	callOpts := &suiBind.CallOpts{
+		WaitForExecution: false,
+		Signer:           suiChain.Signer,
+	}
+
+	config, err := onrampContract.DevInspect().GetDestChainConfig(
+		env.GetContext(),
+		callOpts,
+		suiBind.Object{Id: chainState.OnRampStateObjectId},
+		destinationChain,
+	)
+	if err != nil {
+		return false, nil
+	}
+
+	if len(config) < 3 {
+		return false, nil
+	}
+
+	// The router is at index 2 - check if it's not zero/empty
+	router, ok := config[2].(string)
+	if !ok {
+		return false, nil
+	}
+
+	return router != "" && router != "0x0000000000000000000000000000000000000000000000000000000000000000", nil
 }
 
 // GetSourceChainsForDestination returns all source chains that can send to a specific destination

@@ -34,6 +34,25 @@ type LoadConfig struct {
 	GasLimit             *uint64
 	OOOExecution         *bool
 	SolanaDataSize       *int
+	TestnetConfig        *TestnetConfig
+}
+
+type TestnetConfig struct {
+	Testnet          *bool
+	EVMPrivateKey    *string
+	AptosPrivateKey  *string
+	SolanaPrivateKey *string
+	FundingAmountEth *uint64
+	FundingAmountSol *uint64
+	FundingAmountApt *uint64
+	SuiConfig        SuiConfig
+}
+
+type SuiConfig struct {
+	SuiPrivateKey                 *string
+	SuiFeeTokenObjectId           *string
+	SuiTestReceiverAddress        *string
+	SuiStateReceiverStateObjectId *string
 }
 
 const (
@@ -55,6 +74,8 @@ func (l *LoadConfig) Validate(t *testing.T, e *cldf.Environment) {
 		agg += *md.Ratio
 	}
 	require.Equal(t, 100, agg, "Sum of MessageDetails Ratios must be 100")
+
+	require.NoError(t, l.TestnetConfig.Validate())
 
 	require.GreaterOrEqual(t, *l.SolanaDataSize, 0, "SolanaDataSize must be greater than or equal to 0")
 
@@ -141,6 +162,42 @@ func (m *MsgDetails) Validate() error {
 		if *m.DataLengthBytes < 0 {
 			return errors.New("data length should be greater than 0")
 		}
+	}
+
+	return nil
+}
+
+func (t *TestnetConfig) Validate() error {
+	if t == nil {
+		return errors.New("testnet config should be set")
+	}
+	if t.Testnet != nil && *t.Testnet {
+		if t.FundingAmountEth == nil {
+			return errors.New("funding amount should be set for testnet")
+		}
+	}
+	if t.FundingAmountSol == nil {
+		return errors.New("funding amount should be set for testnet")
+	}
+	if t.FundingAmountApt == nil {
+		return errors.New("funding amount should be set for testnet")
+	}
+	if t.EVMPrivateKey == nil {
+		return errors.New("evm private key should be set for testnet")
+	}
+	if t.SolanaPrivateKey == nil {
+		return errors.New("solana private key should be set for testnet")
+	}
+	if t.AptosPrivateKey == nil {
+		return errors.New("aptos private key should be set for testnet")
+	}
+
+	if t.SuiConfig.SuiPrivateKey == nil {
+		return errors.New("sui private key should be set for testnet")
+	}
+
+	if t.SuiConfig.SuiFeeTokenObjectId == nil {
+		return errors.New("sui fee token object id should be set for testnet")
 	}
 
 	return nil

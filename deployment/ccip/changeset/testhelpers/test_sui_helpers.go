@@ -26,7 +26,8 @@ import (
 	suiBind "github.com/smartcontractkit/chainlink-sui/bindings/bind"
 	sui_cs "github.com/smartcontractkit/chainlink-sui/deployment/changesets"
 	sui_ops "github.com/smartcontractkit/chainlink-sui/deployment/ops"
-	ccipops "github.com/smartcontractkit/chainlink-sui/deployment/ops/ccip"
+
+	// ccipops "github.com/smartcontractkit/chainlink-sui/deployment/ops/ccip"
 	burnminttokenpoolops "github.com/smartcontractkit/chainlink-sui/deployment/ops/ccip_burn_mint_token_pool"
 	suiofframp_helper "github.com/smartcontractkit/chainlink-sui/relayer/chainwriter/ptb/offramp"
 
@@ -39,7 +40,7 @@ import (
 
 	cldf_sui "github.com/smartcontractkit/chainlink-deployments-framework/chain/sui"
 	cldf "github.com/smartcontractkit/chainlink-deployments-framework/deployment"
-	"github.com/smartcontractkit/chainlink-deployments-framework/operations"
+	// "github.com/smartcontractkit/chainlink-deployments-framework/operations"
 )
 
 type SuiSendRequest struct {
@@ -116,35 +117,35 @@ func SendSuiCCIPRequest(e cldf.Environment, cfg *ccipclient.CCIPSendReqConfig) (
 	onRampStateObjectID := state.SuiChains[cfg.SourceChain].OnRampStateObjectId
 	linkTokenPkgID := state.SuiChains[cfg.SourceChain].LinkTokenAddress
 	linkTokenObjectMetadataID := state.SuiChains[cfg.SourceChain].LinkTokenCoinMetadataId
-	ccipOwnerCapID := state.SuiChains[cfg.SourceChain].CCIPOwnerCapObjectId
-
-	bigIntSourceUsdPerToken, parsed := new(big.Int).SetString("21377040000000000000000000000", 10) // 1e27 since sui is 1e9
-	if !parsed {
-		return &ccipclient.AnyMsgSentEvent{}, errors.New("failed converting SourceUSDPerToken to bigInt")
-	}
-
-	bigIntGasUsdPerUnitGas, ok := new(big.Int).SetString("41946474500", 10) // optimism sep 4145822215
-	if !ok {
-		return &ccipclient.AnyMsgSentEvent{}, errors.New("failed converting GasUsdPerUnitGas to bigInt")
-	}
+	// ccipOwnerCapID := state.SuiChains[cfg.SourceChain].CCIPOwnerCapObjectId
+	//
+	// bigIntSourceUsdPerToken, parsed := new(big.Int).SetString("21377040000000000000000000000", 10) // 1e27 since sui is 1e9
+	// if !parsed {
+	// 	return &ccipclient.AnyMsgSentEvent{}, errors.New("failed converting SourceUSDPerToken to bigInt")
+	// }
+	//
+	// bigIntGasUsdPerUnitGas, ok := new(big.Int).SetString("41946474500", 10) // optimism sep 4145822215
+	// if !ok {
+	// 	return &ccipclient.AnyMsgSentEvent{}, errors.New("failed converting GasUsdPerUnitGas to bigInt")
+	// }
 
 	// getValidatedFee
 	msg := cfg.Message.(SuiSendRequest)
 
 	// Update Prices on FeeQuoter with minted LinkToken
-	_, err = operations.ExecuteOperation(e.OperationsBundle, ccipops.FeeQuoterUpdatePricesWithOwnerCapOp, deps.SuiChain,
-		ccipops.FeeQuoterUpdatePricesWithOwnerCapInput{
-			CCIPPackageId:         ccipPackageID,
-			CCIPObjectRef:         ccipObjectRefID,
-			OwnerCapObjectId:      ccipOwnerCapID,
-			SourceTokens:          []string{linkTokenObjectMetadataID},
-			SourceUsdPerToken:     []*big.Int{bigIntSourceUsdPerToken},
-			GasDestChainSelectors: []uint64{cfg.DestChain},
-			GasUsdPerUnitGas:      []*big.Int{bigIntGasUsdPerUnitGas},
-		})
-	if err != nil {
-		return &ccipclient.AnyMsgSentEvent{}, errors.New("failed to updatePrice for Sui chain " + err.Error())
-	}
+	// _, err = operations.ExecuteOperation(e.OperationsBundle, ccipops.FeeQuoterUpdatePricesWithOwnerCapOp, deps.SuiChain,
+	// 	ccipops.FeeQuoterUpdatePricesWithOwnerCapInput{
+	// 		CCIPPackageId:         ccipPackageID,
+	// 		CCIPObjectRef:         ccipObjectRefID,
+	// 		OwnerCapObjectId:      ccipOwnerCapID,
+	// 		SourceTokens:          []string{linkTokenObjectMetadataID},
+	// 		SourceUsdPerToken:     []*big.Int{bigIntSourceUsdPerToken},
+	// 		GasDestChainSelectors: []uint64{cfg.DestChain},
+	// 		GasUsdPerUnitGas:      []*big.Int{bigIntGasUsdPerUnitGas},
+	// 	})
+	// if err != nil {
+	// 	return &ccipclient.AnyMsgSentEvent{}, errors.New("failed to updatePrice for Sui chain " + err.Error())
+	// }
 
 	// TODO: might be needed for validation
 	// feeQuoter, err := module_fee_quoter.NewFeeQuoter(ccipPackageID, deps.SuiChain.Client)
@@ -225,14 +226,14 @@ func SendSuiCCIPRequest(e cldf.Environment, cfg *ccipclient.CCIPSendReqConfig) (
 		typeArgsList := []string{}
 		typeParamsList := []string{}
 		paramTypes := []string{
-			"vector<u8>",
+			"address",
 		}
 
 		// For SUI -> EVM BurnMint Pool token Transfer, we can use msg.Receiver as tokenReceiver, this field is only used in usdc token pool
 		// bc we need to check the recipient with Circle's packages from the onramp side before sending USDC. and it's not used anyway else.
 		decodedTokenReceiver, _ := hex.DecodeString("0000000000000000000000000000000000000000000000000000000000000000")
-		var tokenReceiver [32]byte
-		copy(tokenReceiver[:], decodedTokenReceiver)
+		// var tokenReceiver [32]byte
+		// copy(tokenReceiver[:], decodedTokenReceiver)
 
 		paramValues := []any{
 			decodedTokenReceiver,
@@ -388,14 +389,16 @@ func SendSuiCCIPRequest(e cldf.Environment, cfg *ccipclient.CCIPSendReqConfig) (
 	typeArgsList := []string{}
 	typeParamsList := []string{}
 	paramTypes := []string{
-		"vector<u8>",
+		"address", // TODO: change this to vector<u8> when the contracts are updated
 	}
 
 	// For SUI -> EVM BurnMint Pool token Transfer, we can use msg.Receiver as tokenReceiver, this field is only used in usdc token pool
 	// bc we need to check the recipient with Circle's packages from the onramp side before sending USDC. and it's not used anyway else.
 	decodedTokenReceiver, _ := hex.DecodeString("0000000000000000000000000000000000000000000000000000000000000000")
-	var tokenReceiver [32]byte
-	copy(tokenReceiver[:], decodedTokenReceiver)
+
+	// TODO: uncomment this when the contracts are updated to use vector<u8>
+	// var tokenReceiver []byte
+	// copy(tokenReceiver[:], decodedTokenReceiver)
 
 	paramValues := []any{
 		decodedTokenReceiver,

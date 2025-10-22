@@ -13,6 +13,7 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/common/hexutil"
 	"github.com/gagliardetto/solana-go"
+	cldf_sui "github.com/smartcontractkit/chainlink-deployments-framework/chain/sui"
 	ccipclient "github.com/smartcontractkit/chainlink/deployment/ccip/shared/client"
 	"go.uber.org/atomic"
 
@@ -39,17 +40,19 @@ type SeqNumRange struct {
 }
 
 type DestinationGun struct {
-	l                logger.Logger
-	env              cldf.Environment
-	state            *stateview.CCIPOnChainState
-	roundNum         *atomic.Int32
-	chainSelector    uint64
-	receiver         []byte
-	testConfig       *ccip.LoadConfig
-	evmSourceKeys    map[uint64]*bind.TransactOpts
-	solanaSourceKeys map[uint64]*solana.PrivateKey
-	metricPipe       chan messageData
-	availableSources []uint64 // Cache of available source chains for this destination
+	l                        logger.Logger
+	env                      cldf.Environment
+	state                    *stateview.CCIPOnChainState
+	roundNum                 *atomic.Int32
+	chainSelector            uint64
+	receiver                 []byte
+	testConfig               *ccip.LoadConfig
+	evmSourceKeys            map[uint64]*bind.TransactOpts
+	solanaSourceKeys         map[uint64]*solana.PrivateKey
+	suiSourceKeys            map[uint64]cldf_sui.Chain
+	suiReceiverStateObjectId []byte
+	metricPipe               chan messageData
+	availableSources         []uint64 // Cache of available source chains for this destination
 }
 
 func NewDestinationGun(
@@ -61,6 +64,7 @@ func NewDestinationGun(
 	overrides *ccip.LoadConfig,
 	evmSourceKeys map[uint64]*bind.TransactOpts,
 	solanaSourceKeys map[uint64]*solana.PrivateKey,
+	suiSourceKeys map[uint64]cldf_sui.Chain,
 	metricPipe chan messageData,
 	availableSources []uint64,
 ) (*DestinationGun, error) {
@@ -83,6 +87,7 @@ func NewDestinationGun(
 		testConfig:       overrides,
 		evmSourceKeys:    evmSourceKeys,
 		solanaSourceKeys: solanaSourceKeys,
+		suiSourceKeys:    suiSourceKeys,
 		metricPipe:       metricPipe,
 		availableSources: availableSources,
 	}
@@ -108,6 +113,8 @@ func (m *DestinationGun) Call(_ *wasp.Generator) *wasp.Response {
 		err = m.sendEVMSourceMessage(src)
 	case selectors.FamilySolana:
 		err = m.sendSOLSourceMessage(src)
+	case selectors.FamilySui:
+		err = m.sendSuiSourceMessage(src)
 	}
 
 	if err != nil {
@@ -282,6 +289,14 @@ func (m *DestinationGun) GetEVMMessage(src uint64) (router.ClientEVM2AnyMessage,
 			AllowOutOfOrderExecution: true, // OOO is always true for Solana
 			ComputeUnits:             150000,
 		}
+	case selectors.FamilySui:
+		rcv = common.LeftPadBytes(m.receiver, 32)
+		// OOO always true for Sui
+		// Clock is always at 0x6, receiver state object is in suiReceiverStateObjectId
+		extraArgs, err = GetEVMExtraArgsV2SUI("0x" + string(m.suiReceiverStateObjectId))
+		if err != nil {
+			return router.ClientEVM2AnyMessage{}, 0, err
+		}
 	}
 
 	message := router.ClientEVM2AnyMessage{
@@ -300,6 +315,10 @@ func (m *DestinationGun) GetEVMMessage(src uint64) (router.ClientEVM2AnyMessage,
 		return message, int64(2_500_000), nil
 	}
 
+	if dstSelFamily == selectors.FamilySui {
+		return message, int64(2_500_000), nil
+	}
+
 	// Set data length if it's a data transfer
 	if selectedMsgDetails.IsDataTransfer() {
 		dataLength := *selectedMsgDetails.DataLengthBytes
@@ -307,6 +326,8 @@ func (m *DestinationGun) GetEVMMessage(src uint64) (router.ClientEVM2AnyMessage,
 		case selectors.FamilyEVM:
 			dataLength = *selectedMsgDetails.DataLengthBytes
 		case selectors.FamilySolana:
+			dataLength = *m.testConfig.SolanaDataSize
+		case selectors.FamilySui:
 			dataLength = *m.testConfig.SolanaDataSize
 		}
 		data := make([]byte, dataLength)
@@ -357,6 +378,14 @@ func (m *DestinationGun) GetEVMMessage(src uint64) (router.ClientEVM2AnyMessage,
 				return router.ClientEVM2AnyMessage{}, 0, fmt.Errorf("error getting token receiver address: %w", err)
 			}
 			svmExtraArgs.TokenReceiver = tokenReceiver
+		}
+
+		if dstSelFamily == selectors.FamilySui {
+			dstChainState, exists := m.state.SuiChains[m.chainSelector]
+			if !exists {
+				return router.ClientEVM2AnyMessage{}, 0, fmt.Errorf("no Sui state available for destination chain %d", m.chainSelector)
+			}
+			m.l.Debugw("Token transfer to Sui destination configured", "dstChain", m.chainSelector, "linkToken", dstChainState.LinkTokenAddress)
 		}
 	}
 
@@ -465,6 +494,89 @@ func (m *DestinationGun) getSolanaMessage(src uint64) (ccip_router.SVM2AnyMessag
 				Amount: 1,
 			},
 		}
+	}
+
+	return message, nil
+}
+
+func (m *DestinationGun) sendSuiSourceMessage(src uint64) error {
+	_, exists := m.suiSourceKeys[src]
+	if !exists {
+		return fmt.Errorf("no Sui source key available for chain %d", src)
+	}
+
+	msg, err := m.getSuiMessage()
+	if err != nil {
+		return fmt.Errorf("failed to get Sui message: %w", err)
+	}
+
+	sendRequestCfg := ccipclient.CCIPSendReqConfig{
+		SourceChain:  src,
+		DestChain:    m.chainSelector,
+		IsTestRouter: false,
+		Message:      msg,
+		MaxRetries:   1,
+	}
+	_, err = testhelpers.SendSuiCCIPRequest(m.env, &sendRequestCfg)
+	if err != nil {
+		m.l.Errorw("SendRequestSui failed",
+			"sourceChain", src,
+			"destChain", m.chainSelector,
+			"err", cldf.MaybeDataErr(err))
+		return fmt.Errorf("failed to send Sui request: %w", err)
+	}
+
+	m.l.Debugw("Successfully sent SUI message",
+		"sourceChain", src,
+		"destChain", m.chainSelector)
+
+	return nil
+}
+
+func (m *DestinationGun) getSuiMessage() (testhelpers.SuiSendRequest, error) {
+	// Select a message type based on ratio
+	randomValue := mathrand.Intn(100)
+	accumulatedRatio := 0
+	var selectedMsgDetails *ccip.MsgDetails
+
+	for _, msg := range *m.testConfig.MessageDetails {
+		accumulatedRatio += *msg.Ratio
+		if randomValue < accumulatedRatio {
+			selectedMsgDetails = &msg
+			break
+		}
+	}
+
+	if selectedMsgDetails == nil {
+		return testhelpers.SuiSendRequest{}, errors.New("failed to select message type")
+	}
+
+	m.l.Infow("Selected message type", "msgType", *selectedMsgDetails.MsgType)
+	message := testhelpers.SuiSendRequest{
+		Receiver:  common.LeftPadBytes(m.receiver, 32),
+		ExtraArgs: []byte{},
+		FeeToken:  *m.testConfig.TestnetConfig.SuiConfig.SuiFeeTokenObjectId,
+	}
+
+	switch {
+	case selectedMsgDetails.IsDataTransfer():
+		data := make([]byte, *m.testConfig.SolanaDataSize)
+		_, err := rand.Read(data)
+		if err != nil {
+			return testhelpers.SuiSendRequest{}, fmt.Errorf("failed to generate random data: %w", err)
+		}
+		message.Data = data
+
+	case selectedMsgDetails.IsTokenTransfer():
+		message.TokenAmounts = []testhelpers.SuiTokenAmount{
+			{
+				Token:  *m.testConfig.TestnetConfig.SuiConfig.SuiFeeTokenObjectId,
+				Amount: 1,
+			},
+		}
+	}
+	if message.Data == nil {
+		message.Data = []byte{}
 	}
 
 	return message, nil
