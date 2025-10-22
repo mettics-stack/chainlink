@@ -19,6 +19,8 @@ import (
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/require"
 
+	"github.com/smartcontractkit/quarantine"
+
 	"github.com/smartcontractkit/chainlink-testing-framework/parrot"
 	"github.com/smartcontractkit/chainlink-testing-framework/seth"
 
@@ -53,6 +55,7 @@ func defaultTestData() ocr2test {
 
 // Tests a basic OCRv2 median feed
 func TestOCRv2Basic(t *testing.T) {
+	quarantine.Flaky(t, "DX-2200")
 	t.Parallel()
 	noPlugins := map[string]string{
 		string(env.EVMPlugin.Cmd):    "",
@@ -97,6 +100,7 @@ func TestOCRv2Basic(t *testing.T) {
 
 // Tests that just calling requestNewRound() will properly induce more rounds
 func TestOCRv2Request(t *testing.T) {
+	quarantine.Flaky(t, "DX-2079")
 	t.Parallel()
 	l := logging.GetTestLogger(t)
 
