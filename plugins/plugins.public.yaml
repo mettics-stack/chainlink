@@ -15,7 +15,7 @@ plugins:
 
   sui:
     - moduleURI: "github.com/smartcontractkit/chainlink-sui"
-      gitRef: "v0.0.0-20251012014843-5d44e7731854"
+      gitRef: "v0.0.0-20251028002854-cfaa4fbdabd6"
       installPath: "./relayer/cmd/chainlink-sui"
 
   cosmos:
