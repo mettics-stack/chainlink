@@ -58,7 +58,7 @@ func TestDeployCache(t *testing.T) {
 				Qualifier: testQualifier,
 				Version:   "1.0.0",
 				BuildConfig: &helpers.BuildSolanaConfig{
-					GitCommitSha:   "3305b4d55b5469e110133e5a36e5600aadf436fb",
+					GitCommitSha:   "cd449e02f649fab782739685b57b373394e6f3e8",
 					DestinationDir: getProgramsPath(),
 					LocalBuild:     helpers.LocalBuildConfig{BuildLocally: true, CreateDestinationDir: true},
 				},
@@ -103,7 +103,6 @@ func TestDeployCache(t *testing.T) {
 }
 
 func TestConfigureCache(t *testing.T) {
-	skipInCI(t)
 	t.Parallel()
 
 	lggr := logger.Test(t)
@@ -116,7 +115,6 @@ func TestConfigureCache(t *testing.T) {
 	solSel := env.BlockChains.ListChainSelectors(cldfchain.WithFamily(chain_selectors.FamilySolana))[0]
 
 	chain := env.BlockChains.SolanaChains()[solSel]
-	chain.ProgramsPath = getProgramsPath()
 	env.BlockChains = cldfchain.NewBlockChains(map[uint64]cldfchain.BlockChain{solSel: chain})
 	// Example array of DataIDs as [][16]uint8
 	DataIDs := []string{
@@ -170,25 +168,7 @@ func TestConfigureCache(t *testing.T) {
 			},
 		)
 
-		// Apply deploy changeset first to get the cache state and program ID
-		_, _, err := commonchangeset.ApplyChangesets(t, env, []commonchangeset.ConfiguredChangeSet{deployChangeset})
-		require.NoError(t, err)
-
-		configuredChangeset := commonchangeset.Configure(InitCacheDecimalReport{},
-			&InitCacheDecimalReportRequest{
-				ChainSel:  solSel,
-				Qualifier: testQualifier,
-				Version:   "1.0.0",
-				DataIDs:   DataIDs,
-				FeedAdmin: chain.DeployerKey.PublicKey(),
-			},
-		)
-
-		// Apply the init changeset
-		out, _, err := commonchangeset.ApplyChangesets(t, env, []commonchangeset.ConfiguredChangeSet{deployChangeset, configuredChangeset})
-		require.NoError(t, err)
-
-		configuredChangeset = commonchangeset.Configure(ConfigureCacheDecimalReport{},
+		configuredChangeset := commonchangeset.Configure(ConfigureCacheDecimalReport{},
 			&ConfigureCacheDecimalReportRequest{
 				ChainSel:             solSel,
 				Qualifier:            testQualifier,
@@ -202,8 +182,8 @@ func TestConfigureCache(t *testing.T) {
 			},
 		)
 
-		// Apply the configure changeset
-		_, _, err = commonchangeset.ApplyChangesets(t, out, []commonchangeset.ConfiguredChangeSet{configuredChangeset})
+		// Apply the init changeset
+		_, _, err := commonchangeset.ApplyChangesets(t, env, []commonchangeset.ConfiguredChangeSet{deployChangeset, configuredChangeset})
 		require.NoError(t, err)
 	})
 
