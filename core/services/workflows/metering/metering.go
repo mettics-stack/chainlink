@@ -54,6 +54,8 @@ var (
 	ErrInvalidRatios         = errors.New("invalid spending type ratios")
 	ErrDeductOptionRequired  = errors.New("deduct option required")
 	ErrEmptyRateCard         = errors.New("empty rate card")
+
+	rateAliases = map[billing.ResourceType][]string{billing.ResourceType_RESOURCE_TYPE_RPC_EVM: []string{"RPC_EVM"}}
 )
 
 type BillingClient interface {
@@ -449,14 +451,6 @@ func (r *Report) Settle(ref string, metadata capabilities.ResponseMetadata) erro
 			}
 		}
 
-		// TODO: explicitly ignore RPC_EVM spend types for now -
-		// this check causes TestEngine_Metering_ValidBillingClient/billing_type_and_capability_settle_spend_type_mismatch ./core/services/workflows/v2
-		// to fail because the capability is returning a spend type that isn't gas or compute
-		// This should be removed when we have proper support for non-gas/compute spend types
-		if unit == "RPC_EVM" {
-			continue
-		}
-
 		aggregated.SpendValue = medianSpend(deciVals)
 		value := aggregated.SpendValue
 
@@ -813,6 +807,15 @@ func toRateCard(resp *billing.GetWorkflowExecutionRatesResponse) (map[string]dec
 		}
 
 		rateCard[fmt.Sprintf("GAS.%d", chainSelector)] = conversionDeci
+	}
+
+	// allows alias overrides for resource types
+	for key, aliases := range rateAliases {
+		if value, ok := rateCard[key.String()]; ok {
+			for _, alias := range aliases {
+				rateCard[alias] = value
+			}
+		}
 	}
 
 	return rateCard, nil
