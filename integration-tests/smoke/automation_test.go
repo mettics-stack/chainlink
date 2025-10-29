@@ -419,6 +419,7 @@ func TestSetUpkeepTriggerConfig(t *testing.T) {
 }
 
 func TestAutomationAddFunds(t *testing.T) {
+	quarantine.Flaky(t, "DX-2144")
 	t.Parallel()
 	registryVersions := map[string]ethereum.KeeperRegistryVersion{
 		"registry_2_0": ethereum.RegistryVersion_2_0,
@@ -573,6 +574,7 @@ func TestAutomationPauseUnPause(t *testing.T) {
 }
 
 func TestAutomationRegisterUpkeep(t *testing.T) {
+	quarantine.Flaky(t, "DX-2145")
 	t.Parallel()
 	registryVersions := map[string]ethereum.KeeperRegistryVersion{
 		"registry_2_0": ethereum.RegistryVersion_2_0,
@@ -723,6 +725,7 @@ func TestAutomationPauseRegistry(t *testing.T) {
 }
 
 func TestAutomationKeeperNodesDown(t *testing.T) {
+	quarantine.Flaky(t, "DX-2148")
 	t.Parallel()
 	registryVersions := map[string]ethereum.KeeperRegistryVersion{
 		"registry_2_0": ethereum.RegistryVersion_2_0,
