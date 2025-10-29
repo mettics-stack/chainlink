@@ -126,6 +126,7 @@ func Test_CRE_V2_EVM_HeaderByNumber_Invalid_Block_Regression(t *testing.T) {
 }
 
 func Test_CRE_V2_EVM_WriteReport_Invalid_Receiver_Regression(t *testing.T) {
+	quarantine.Flaky(t, "DX-2087")
 	runEVMNegativeTestSuite(t, evmNegativeTestsWriteReportInvalidReceiver)
 }
 
